@@ -1,0 +1,403 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if account %}Editar {{ account.code }}{% else %}Nueva cuenta de cobro{% endif %}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .select2-container .select2-selection--single { height: 38px; padding: 6px 12px; border: 1px solid #ced4da; border-radius: .375rem; }
+    .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 24px; color: #212529; }
+    .select2-container--default .select2-selection--single .select2-selection__arrow { height: 38px; }
+    .section-title { color: #15803d; font-weight: 600; margin: 8px 0 16px; border-bottom: 2px solid #e9ecef; padding-bottom: 8px; }
+    .type-switch { display: flex; gap: 10px; }
+    .type-switch label { flex: 1; border: 2px solid #e9ecef; border-radius: 10px; padding: 12px 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; margin: 0; }
+    .type-switch input { display: none; }
+    .type-switch input:checked + label { border-color: #15803d; background: #f0fdf4; }
+    .type-switch i { font-size: 22px; color: #15803d; }
+    .type-switch small { display: block; color: #6c757d; }
+    .lines-table { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,.08); }
+    .lines-table table { margin: 0; }
+    .lines-table thead th { background: #f8f9fa; font-weight: 600; color: #495057; padding: 12px 10px; }
+    .lines-table td { vertical-align: middle; padding: 8px 10px; }
+    .total-box { background: #fff; padding: 16px 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,.08); }
+    .total-box .total { font-size: 24px; font-weight: 700; color: #15803d; }
+    .total-box .letras { font-size: 12px; color: #6c757d; text-transform: uppercase; }
+    .btn-add-line { color: #15803d; text-decoration: none; font-weight: 500; }
+    .action-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+    .btn-save { background: #15803d; border-color: #15803d; color: #fff; }
+    .btn-save:hover { background: #166534; color: #fff; }
+    .dv-input { max-width: 70px; text-align: center; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div>
+    <div class="page-header">
+        <div>
+            <div class="page-eyebrow"><a href="{% url 'cc_list' %}" class="text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Cuentas de cobro</a></div>
+            <h1 class="page-title">{% if account %}Editar {{ account.code }}{% else %}Nueva cuenta de cobro{% endif %}</h1>
+            <p class="page-subtitle">Para cobrarle a una empresa o a una persona por un servicio o un trabajo.</p>
+        </div>
+    </div>
+
+    <form id="cc-form" method="post" novalidate>
+        {% csrf_token %}
+
+        <div class="section-title">1. ¿A quién le cobras?</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-7">
+                <div class="type-switch">
+                    <input type="radio" name="debtor_type" id="type_empresa" value="empresa">
+                    <label for="type_empresa"><i class="bi bi-building"></i><span><strong>Empresa</strong><small>Con NIT y razón social</small></span></label>
+                    <input type="radio" name="debtor_type" id="type_persona" value="persona">
+                    <label for="type_persona"><i class="bi bi-person"></i><span><strong>Persona natural</strong><small>Con cédula</small></span></label>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label" for="customer">Traer datos de un cliente (opcional)</label>
+                <select id="customer" name="customer" class="form-select">
+                    <option value=""></option>
+                    {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}{% if c.document %} · {{ c.document }}{% endif %}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <label class="form-label" for="debtor_name" id="debtor_name_label">Razón social *</label>
+                <input type="text" id="debtor_name" name="debtor_name" class="form-control" maxlength="200" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="debtor_doc_type">Tipo doc. *</label>
+                <select id="debtor_doc_type" name="debtor_doc_type" class="form-select">
+                    {% for v, l in doc_choices %}<option value="{{ v }}">{{ v }}{% if v != 'NIT' %} – {{ l }}{% endif %}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="debtor_document">Número *</label>
+                <input type="text" id="debtor_document" name="debtor_document" class="form-control" maxlength="20" autocomplete="off" required>
+                <div class="invalid-feedback" id="document_error"></div>
+            </div>
+            <div class="col-md-1" id="dv-col">
+                <label class="form-label" for="debtor_dv" title="Dígito de verificación, se calcula solo">DV</label>
+                <input type="text" id="debtor_dv" name="debtor_dv" class="form-control dv-input" maxlength="1" readonly tabindex="-1">
+            </div>
+            <div class="col-md-4" id="contact-col">
+                <label class="form-label" for="debtor_contact">Persona de contacto</label>
+                <input type="text" id="debtor_contact" name="debtor_contact" class="form-control" maxlength="150" placeholder="Ej. Ana Pérez – Contabilidad">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="debtor_email">Correo electrónico</label>
+                <input type="email" id="debtor_email" name="debtor_email" class="form-control" maxlength="150" placeholder="nombre@empresa.com" autocomplete="off">
+                <div class="invalid-feedback" id="email_error"></div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="debtor_phone">Teléfono</label>
+                <input type="text" id="debtor_phone" name="debtor_phone" class="form-control" maxlength="20" inputmode="tel">
+                <div class="invalid-feedback" id="phone_error"></div>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label" for="debtor_address">Dirección</label>
+                <input type="text" id="debtor_address" name="debtor_address" class="form-control" maxlength="255">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="debtor_city">Ciudad</label>
+                <input type="text" id="debtor_city" name="debtor_city" class="form-control" maxlength="100">
+            </div>
+        </div>
+
+        <div class="section-title">2. ¿Qué le cobras?</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-3">
+                <label class="form-label" for="issue_date">Fecha *</label>
+                <input type="date" id="issue_date" name="issue_date" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="due_date">Pagar antes de</label>
+                <input type="date" id="due_date" name="due_date" class="form-control">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="city">Ciudad donde se expide *</label>
+                <input type="text" id="city" name="city" class="form-control" maxlength="100" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="concept">Por concepto de *</label>
+                <textarea id="concept" name="concept" class="form-control" rows="2" maxlength="1000" placeholder="Ej. Mantenimiento preventivo de 10 equipos celulares, mes de diciembre de 2026" required></textarea>
+            </div>
+        </div>
+
+        <div class="lines-table mb-2">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="width:52%">Descripción</th>
+                        <th style="width:12%">Cantidad</th>
+                        <th style="width:16%">Valor unitario</th>
+                        <th style="width:15%" class="text-end">Subtotal</th>
+                        <th style="width:5%"></th>
+                    </tr>
+                </thead>
+                <tbody id="lines"></tbody>
+            </table>
+        </div>
+        <a href="#" id="add-line" class="btn-add-line"><i class="bi bi-plus-circle me-1"></i>Agregar ítem</a>
+
+        <div class="row mt-3 mb-4">
+            <div class="col-md-6 offset-md-6">
+                <div class="total-box text-end">
+                    <div class="text-muted">Total a cobrar</div>
+                    <div class="total" id="total">$0</div>
+                    <div class="letras" id="total-letras">CERO PESOS M/CTE</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-title">3. ¿Quién cobra y dónde le pagan?</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label class="form-label" for="issuer_name">Nombre de quien cobra *</label>
+                <input type="text" id="issuer_name" name="issuer_name" class="form-control" maxlength="200" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="issuer_document">Documento de quien cobra *</label>
+                <input type="text" id="issuer_document" name="issuer_document" class="form-control" maxlength="30" placeholder="Ej. NIT 1045737528" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="bank">Banco</label>
+                <input type="text" id="bank" name="bank" class="form-control" maxlength="100" placeholder="Ej. Bancolombia">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="account_type">Tipo de cuenta</label>
+                <select id="account_type" name="account_type" class="form-select">
+                    <option value="">—</option>
+                    {% for v, l in account_type_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="account_number">Número de cuenta</label>
+                <input type="text" id="account_number" name="account_number" class="form-control" maxlength="30" inputmode="numeric">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="account_holder">Titular</label>
+                <input type="text" id="account_holder" name="account_holder" class="form-control" maxlength="200">
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="not_vat_responsible" name="not_vat_responsible">
+                    <label class="form-check-label" for="not_vat_responsible">Incluir en el documento la declaración de <strong>no responsable de IVA</strong></label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="notes">Observaciones</label>
+                <textarea id="notes" name="notes" class="form-control" rows="2" maxlength="1000"></textarea>
+            </div>
+        </div>
+
+        <div class="action-buttons">
+            <a href="{% url 'cc_list' %}" class="btn btn-outline-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-save"><i class="bi bi-check-lg me-1"></i>{% if account %}Guardar cambios{% else %}Crear cuenta de cobro{% endif %}</button>
+        </div>
+    </form>
+</div>
+
+{{ initial|json_script:"cc-initial" }}
+{{ customers|json_script:"cc-customers" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+$(function () {
+    const initial = JSON.parse(document.getElementById('cc-initial').textContent);
+    const customers = JSON.parse(document.getElementById('cc-customers').textContent);
+    const byId = {}; customers.forEach(function (c) { byId[String(c.id)] = c; });
+
+    // ---------- Utilidades ----------
+    const EMAIL_RE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
+    function emailError(v) {
+        if (!v) return '';
+        if (/\s/.test(v)) return 'El correo no puede tener espacios.';
+        if ((v.match(/@/g) || []).length !== 1) return 'El correo debe tener una sola @ (ej. nombre@empresa.com).';
+        const parts = v.split('@');
+        if (!parts[0]) return 'Falta lo que va antes de la @ (ej. nombre@empresa.com).';
+        if (parts[1].indexOf('.') === -1) return 'Falta el dominio completo después de la @ (ej. @gmail.com).';
+        if (!EMAIL_RE.test(v)) return 'El correo no es válido. Escríbelo completo, ej. nombre@empresa.com.';
+        return '';
+    }
+    function phoneError(v) {
+        if (!v) return '';
+        const d = v.replace(/[\s\-()+]/g, '');
+        return (/^\d{7,12}$/.test(d)) ? '' : 'El teléfono debe tener entre 7 y 12 números.';
+    }
+    function documentError(type, v) {
+        if (!v) return 'Escribe el número de documento.';
+        if (type === 'NIT') return /^\d{6,15}$/.test(v) ? '' : 'El NIT solo lleva números (6 a 15), sin puntos, guiones ni el DV.';
+        if (type === 'CC') return /^\d{5,10}$/.test(v) ? '' : 'La cédula solo lleva números (5 a 10).';
+        return /^[A-Za-z0-9]{4,20}$/.test(v) ? '' : 'Solo letras y números (4 a 20).';
+    }
+    function nitDv(nit) {
+        const w = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71];
+        const d = String(nit).split('').reverse();
+        let s = 0; d.forEach(function (c, i) { s += parseInt(c, 10) * w[i]; });
+        const r = s % 11; return (r === 0 || r === 1) ? r : 11 - r;
+    }
+    function parseMoney(v) {
+        let t = String(v || '').replace(/[$\s]/g, '');
+        if (t.indexOf(',') !== -1) t = t.replace(/\./g, '').replace(',', '.');
+        else if ((t.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(t)) t = t.replace(/\./g, '');
+        const n = parseFloat(t); return isNaN(n) ? 0 : n;
+    }
+    function fmt(n) { return '$' + Math.round(n).toLocaleString('es-CO'); }
+
+    const U = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE', 'VEINTE', 'VEINTIÚN', 'VEINTIDÓS', 'VEINTITRÉS', 'VEINTICUATRO', 'VEINTICINCO', 'VEINTISÉIS', 'VEINTISIETE', 'VEINTIOCHO', 'VEINTINUEVE'];
+    const D = ['', '', '', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
+    const C = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
+    function menorMil(n) {
+        if (!n) return ''; if (n === 100) return 'CIEN';
+        const c = Math.floor(n / 100), r = n % 100, p = c ? [C[c]] : [];
+        if (r < 30) { if (r) p.push(U[r]); } else { p.push(D[Math.floor(r / 10)] + (r % 10 ? ' Y ' + U[r % 10] : '')); }
+        return p.join(' ');
+    }
+    function enLetras(n) {
+        if (n === 0) return 'CERO';
+        const m = Math.floor(n / 1e6), r = n % 1e6, k = Math.floor(r / 1000), u = r % 1000, p = [];
+        if (m) p.push(m === 1 ? 'UN MILLÓN' : enLetras(m) + ' MILLONES');
+        if (k) p.push(k === 1 ? 'MIL' : menorMil(k) + ' MIL');
+        if (u) p.push(menorMil(u));
+        return p.join(' ');
+    }
+    function valorEnLetras(v) {
+        const pesos = Math.floor(v), cent = Math.round((v - pesos) * 100);
+        let t = pesos === 1 ? 'UN PESO' : enLetras(pesos) + ((pesos && pesos % 1e6 === 0) ? ' DE PESOS' : ' PESOS');
+        if (cent) t += ' CON ' + enLetras(cent) + ' CENTAVOS';
+        return t + ' M/CTE';
+    }
+
+    function showError($input, $box, msg) {
+        $input.toggleClass('is-invalid', !!msg);
+        $box.text(msg || '');
+    }
+
+    // ---------- Tipo de deudor ----------
+    function applyType(type, fromUser) {
+        const company = type === 'empresa';
+        $('#debtor_name_label').text(company ? 'Razón social *' : 'Nombre completo *');
+        $('#debtor_name').attr('placeholder', company ? 'Ej. Soluciones Andinas S.A.S.' : 'Ej. Juan Carlos Pérez Gómez');
+        $('#contact-col').toggle(company);
+        if (fromUser) $('#debtor_doc_type').val(company ? 'NIT' : 'CC').trigger('change');
+    }
+    $('input[name=debtor_type]').on('change', function () { applyType(this.value, true); });
+
+    function refreshDocument() {
+        const type = $('#debtor_doc_type').val();
+        const v = $('#debtor_document').val().trim();
+        $('#dv-col').toggle(type === 'NIT');
+        $('#debtor_dv').val(type === 'NIT' && /^\d{6,15}$/.test(v) ? nitDv(v) : '');
+        if ($('#debtor_document').data('touched')) showError($('#debtor_document'), $('#document_error'), documentError(type, v));
+    }
+    $('#debtor_doc_type').on('change', refreshDocument);
+    $('#debtor_document').on('input', refreshDocument).on('blur', function () { $(this).data('touched', true); refreshDocument(); });
+
+    // ---------- Correo y teléfono: avisa mientras se escribe ----------
+    $('#debtor_email').on('blur input', function (e) {
+        const v = this.value.trim();
+        if (e.type === 'blur') { this.value = v.toLowerCase(); $(this).data('touched', true); }
+        if ($(this).data('touched')) showError($(this), $('#email_error'), emailError(this.value.trim()));
+    });
+    $('#debtor_phone').on('blur input', function (e) {
+        if (e.type === 'blur') $(this).data('touched', true);
+        if ($(this).data('touched')) showError($(this), $('#phone_error'), phoneError(this.value.trim()));
+    });
+
+    // ---------- Traer datos de un cliente ----------
+    $('#customer').select2({ placeholder: 'Buscar cliente por nombre o cédula...', width: '100%', allowClear: true });
+    $('#customer').on('select2:select', function () {
+        const c = byId[$(this).val()]; if (!c) return;
+        $('#type_persona').prop('checked', true); applyType('persona', true);
+        $('#debtor_name').val(c.name);
+        $('#debtor_document').val(c.document).data('touched', true);
+        $('#debtor_address').val(c.address); $('#debtor_city').val(c.city);
+        $('#debtor_phone').val(c.phone).data('touched', true).trigger('input');
+        $('#debtor_email').val(c.email).data('touched', true).trigger('input');
+        refreshDocument();
+    });
+
+    // ---------- Ítems ----------
+    function addLine(data) {
+        data = data || {};
+        const $tr = $('<tr class="cc-line">' +
+            '<td><input type="text" name="line_description" class="form-control line-desc" maxlength="255" placeholder="Ej. Cambio de pantalla Samsung A54"></td>' +
+            '<td><input type="text" name="line_quantity" class="form-control line-qty" inputmode="decimal" value="1"></td>' +
+            '<td><input type="text" name="line_value" class="form-control line-value" inputmode="numeric" placeholder="$0"></td>' +
+            '<td class="text-end line-subtotal">$0</td>' +
+            '<td class="text-end"><button type="button" class="btn btn-sm btn-link text-secondary remove-line" title="Quitar"><i class="bi bi-trash"></i></button></td>' +
+            '</tr>');
+        $tr.find('.line-desc').val(data.description || '');
+        if (data.quantity !== undefined && data.quantity !== '') $tr.find('.line-qty').val(data.quantity);
+        if (data.value) $tr.find('.line-value').val(Math.round(parseMoney(data.value)).toLocaleString('es-CO'));
+        $('#lines').append($tr);
+        recalc();
+        return $tr;
+    }
+    function recalc() {
+        let total = 0;
+        $('.cc-line').each(function () {
+            const q = parseMoney($(this).find('.line-qty').val()) || 0;
+            const v = parseMoney($(this).find('.line-value').val());
+            const s = q * v; total += s;
+            $(this).find('.line-subtotal').text(fmt(s));
+        });
+        $('#total').text(fmt(total));
+        $('#total-letras').text(valorEnLetras(Math.round(total * 100) / 100));
+    }
+    $('#lines').on('input', '.line-qty, .line-value', recalc);
+    $('#lines').on('blur', '.line-value', function () {
+        const n = parseMoney(this.value); this.value = n ? Math.round(n).toLocaleString('es-CO') : '';
+    });
+    $('#lines').on('click', '.remove-line', function () {
+        if ($('.cc-line').length > 1) $(this).closest('tr').remove(); else $(this).closest('tr').find('input').val('').filter('.line-qty').val('1');
+        recalc();
+    });
+    $('#add-line').on('click', function (e) { e.preventDefault(); addLine().find('.line-desc').focus(); });
+
+    // ---------- Cargar datos iniciales ----------
+    ['debtor_name', 'debtor_document', 'debtor_contact', 'debtor_address', 'debtor_city', 'debtor_phone',
+     'debtor_email', 'issuer_name', 'issuer_document', 'city', 'concept', 'bank', 'account_number',
+     'account_holder', 'notes', 'issue_date', 'due_date', 'account_type'].forEach(function (k) {
+        if (initial[k] !== undefined && initial[k] !== null) $('#' + k).val(initial[k]);
+    });
+    $('#debtor_doc_type').val(initial.debtor_doc_type || 'NIT');
+    $('#not_vat_responsible').prop('checked', !!initial.not_vat_responsible);
+    const type = initial.debtor_type || 'empresa';
+    $('#type_' + type).prop('checked', true); applyType(type, false);
+    if (initial.customer) $('#customer').val(String(initial.customer)).trigger('change.select2');
+    (initial.lines && initial.lines.length ? initial.lines : [{}]).forEach(addLine);
+    refreshDocument();
+    if (initial.debtor_email) $('#debtor_email').data('touched', true).trigger('input');
+
+    // ---------- Al guardar: mismas reglas que el servidor ----------
+    $('#cc-form').on('submit', function (e) {
+        const problems = [];
+        const company = $('input[name=debtor_type]:checked').val() === 'empresa';
+        if ($('#debtor_name').val().trim().length < 3) problems.push(company ? 'la razón social' : 'el nombre completo');
+        const docErr = documentError($('#debtor_doc_type').val(), $('#debtor_document').val().trim());
+        $('#debtor_document').data('touched', true); showError($('#debtor_document'), $('#document_error'), docErr);
+        if (docErr) problems.push('el documento');
+        const mailErr = emailError($('#debtor_email').val().trim());
+        $('#debtor_email').data('touched', true); showError($('#debtor_email'), $('#email_error'), mailErr);
+        if (mailErr) problems.push('el correo');
+        const telErr = phoneError($('#debtor_phone').val().trim());
+        showError($('#debtor_phone'), $('#phone_error'), telErr);
+        if (telErr) problems.push('el teléfono');
+        if (!$('#city').val().trim()) problems.push('la ciudad donde se expide');
+        if ($('#concept').val().trim().length < 5) problems.push('el concepto');
+        const okLines = $('.cc-line').filter(function () {
+            return $(this).find('.line-desc').val().trim() && parseMoney($(this).find('.line-value').val()) > 0;
+        }).length;
+        if (!okLines) problems.push('al menos un ítem con descripción y valor');
+        if (problems.length) {
+            e.preventDefault();
+            Swal.fire('Revisa el formulario', 'Falta o está mal: ' + problems.join(', ') + '.', 'warning');
+        }
+    });
+});
+</script>
+{% endblock %}

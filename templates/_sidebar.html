@@ -25,6 +25,9 @@
     <a class="nav-item-link {% if '/quotes/' in path %}active{% endif %}" href="{% url 'quote_list' %}">
       <i class="bi bi-file-earmark-text"></i><span>Cotizaciones</span>
     </a>
+    <a class="nav-item-link {% if '/cuentas-cobro/' in path %}active{% endif %}" href="{% url 'cc_list' %}">
+      <i class="bi bi-file-earmark-ruled"></i><span>Cuentas de cobro</span>
+    </a>
     <a class="nav-item-link {% if '/invoice/anular-factura' in path %}active{% endif %}" href="{% url 'cancel_factura' %}">
       <i class="bi bi-x-octagon"></i><span>Anular factura</span>
     </a>

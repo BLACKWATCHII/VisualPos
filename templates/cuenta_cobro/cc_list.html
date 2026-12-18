@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Cuentas de cobro{% endblock %}
+
+{% block extra_head %}
+<style>
+    .badge-pendiente { background: var(--info-50); color: var(--info); }
+    .badge-pagada { background: #e8f5e9; color: #2e7d32; }
+    .badge-anulada { background: #eceff1; color: #546e7a; }
+    .badge-vencida { background: #fff8e1; color: #b45309; }
+    .actions { white-space: nowrap; }
+    .cc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .cc-kpi { background: #fff; border: 1px solid #e9ecef; border-radius: 10px; padding: 14px 16px; }
+    .cc-kpi .lbl { font-size: 12px; color: #6c757d; text-transform: uppercase; letter-spacing: .4px; }
+    .cc-kpi .val { font-size: 22px; font-weight: 700; color: #1f2937; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div>
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Cuentas de cobro</h1>
+            <p class="page-subtitle">Cobros a empresas o personas. No mueven inventario ni cartera de facturas.</p>
+        </div>
+        <div class="page-actions">
+            <a href="{% url 'cc_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nueva cuenta de cobro</a>
+        </div>
+    </div>
+
+    <div class="cc-kpis">
+        <div class="cc-kpi"><div class="lbl">Pendientes</div><div class="val">{{ summary.pending_count }}</div></div>
+        <div class="cc-kpi"><div class="lbl">Por cobrar</div><div class="val">${{ summary.pending_total|floatformat:0|intcomma }}</div></div>
+        <div class="cc-kpi"><div class="lbl">Vencidas</div><div class="val">{{ summary.overdue_count }}</div></div>
+    </div>
+
+    <form method="get" class="row g-2 mb-3 panel mx-0 px-2">
+        <div class="col-md-5">
+            <input type="text" name="q" value="{{ search }}" class="form-control" placeholder="Buscar por empresa, persona, documento, concepto o número">
+        </div>
+        <div class="col-md-3">
+            <select name="status" class="form-select">
+                <option value="">Todos los estados</option>
+                {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2"><button class="btn btn-primary w-100"><i class="bi bi-funnel me-1"></i>Filtrar</button></div>
+        {% if search or status %}<div class="col-md-2"><a href="{% url 'cc_list' %}" class="btn btn-link">Limpiar</a></div>{% endif %}
+    </form>
+
+    <div class="panel p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>A cargo de</th>
+                        <th>Concepto</th>
+                        <th>Fecha</th>
+                        <th>Pagar antes de</th>
+                        <th class="text-end">Valor</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for cc in page %}
+                    <tr>
+                        <td class="fw-semibold">{{ cc.code }}</td>
+                        <td>
+                            <i class="bi {% if cc.debtor_type == 'empresa' %}bi-building{% else %}bi-person{% endif %} text-muted me-1" title="{{ cc.get_debtor_type_display }}"></i>{{ cc.debtor_name }}
+                            <br><small class="text-muted">{{ cc.debtor_document_display }}</small>
+                        </td>
+                        <td><span title="{{ cc.concept }}">{{ cc.concept|truncatechars:45 }}</span></td>
+                        <td>{{ cc.issue_date|date:"d/m/Y" }}</td>
+                        <td>{{ cc.due_date|date:"d/m/Y"|default:"—" }}</td>
+                        <td class="text-end">${{ cc.total|floatformat:0|intcomma }}</td>
+                        <td>
+                            {% if cc.is_overdue %}
+                                <span class="badge badge-vencida">Vencida</span>
+                            {% else %}
+                                <span class="badge badge-{{ cc.status }}">{{ cc.get_status_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end actions">
+                            <a class="btn btn-sm btn-outline-secondary" href="{% url 'cc_preview' cc.id %}" target="_blank">Ver</a>
+                            <a class="btn btn-sm btn-outline-secondary" href="{% url 'cc_pdf' cc.id %}">PDF</a>
+                            {% if cc.is_editable %}
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'cc_edit' cc.id %}">Editar</a>
+                            <form method="post" action="{% url 'cc_mark_paid' cc.id %}" class="d-inline js-confirm" data-title="¿Marcar {{ cc.code }} como pagada?" data-text="Confirma que ya recibiste ${{ cc.total|floatformat:0|intcomma }}." data-ok="Sí, está pagada">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-primary">Pagada</button>
+                            </form>
+                            <form method="post" action="{% url 'cc_cancel' cc.id %}" class="d-inline js-confirm" data-title="¿Anular {{ cc.code }}?" data-text="Ya no se podrá editar ni cobrar." data-ok="Sí, anular">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-outline-secondary">Anular</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">No hay cuentas de cobro{% if search or status %} con ese filtro{% endif %}.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="mt-3">
+        <ul class="pagination justify-content-end">
+            {% if page.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}&q={{ search|urlencode }}&status={{ status }}">Anterior</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+            {% if page.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}&q={{ search|urlencode }}&status={{ status }}">Siguiente</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.querySelectorAll('.js-confirm').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        Swal.fire({
+            title: form.dataset.title,
+            text: form.dataset.text,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: form.dataset.ok,
+            cancelButtonText: 'No',
+        }).then(function (r) { if (r.isConfirmed) form.submit(); });
+    });
+});
+</script>
+{% endblock %}

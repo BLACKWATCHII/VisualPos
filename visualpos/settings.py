@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'Apps.inventory',
     'Apps.reports',
     'Apps.quote',
+    'Apps.cuenta_cobro',
     'whatsapp'
 ]
 

@@ -19,6 +19,7 @@ urlpatterns = [
     path('signin/', views.signin, name='signin'),
     path('invoice/', include('Invoice.urls')),
     path('quotes/', include('quote.urls')),
+    path('cuentas-cobro/', include('cuenta_cobro.urls')),
     path('inventory/', include('inventory.urls')),
     path('reports/', include('reports.urls')),
     path('whatsapp/', include('whatsapp.urls')),
